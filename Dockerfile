@@ -3,13 +3,13 @@ FROM mcr.microsoft.com/dotnet/sdk:7.0 AS build
 WORKDIR /src
 
 # Copiar el archivo .csproj y restaurar dependencias
-COPY ["JonaPark/JonaPark.csproj", "JonaPark/"]
-RUN dotnet restore "JonaPark/JonaPark.csproj"
+COPY ["JonaPark.csproj", "."]
+RUN dotnet restore "JonaPark.csproj"
 
 # Copiar el resto de archivos y compilar
 COPY . .
-WORKDIR "/src/JonaPark"
-RUN dotnet publish "JonaPark.csproj" -c Release -o /app/publish
+WORKDIR "/src/"
+RUN dotnet build "JonaPark.csproj" -c Release -o /app/build
 
 # Etapa 2: Runtime
 FROM mcr.microsoft.com/dotnet/aspnet:7.0 AS runtime
