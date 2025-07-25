@@ -1,0 +1,32 @@
+﻿@model JonaPark.Models.Reserva
+
+@{
+    ViewData["Title"] = "Confirmación de Reserva";
+}
+
+<h2 class="mb-4">@ViewData["Title"]</h2>
+
+<div class="card p-4 shadow-sm">
+    <h4 class="mb-3">Datos del Cliente</h4>
+    <p><strong>DNI:</strong> @Model.Cliente.Dni</p>
+    <p><strong>Nombre:</strong> @Model.Cliente.Nombre @Model.Cliente.Apellido</p>
+    <p><strong>Email:</strong> @Model.Cliente.Email</p>
+    <p><strong>Teléfono:</strong> @Model.Cliente.Telefono</p>
+
+    <h4 class="mt-4 mb-3">Detalles de la Reserva</h4>
+    <p><strong>Fecha:</strong> @Model.Fecha.ToString("dddd, dd MMMM yyyy")</p>
+    <p><strong>Turno:</strong> @Model.Turno</p>
+
+    <form asp-action="ConfirmarReserva" asp-controller="Reserva" method="post">
+        <input type="hidden" asp-for="Fecha" />
+        <input type="hidden" asp-for="Turno" />
+        <input type="hidden" asp-for="Cliente.Dni" />
+        <input type="hidden" asp-for="Cliente.Nombre" />
+        <input type="hidden" asp-for="Cliente.Apellido" />
+        <input type="hidden" asp-for="Cliente.Email" />
+        <input type="hidden" asp-for="Cliente.Telefono" />
+
+        <button type="submit" class="btn btn-success mt-3">Confirmar Reserva</button>
+        <a asp-action="Calendario" class="btn btn-secondary mt-3 ms-2">Cancelar</a>
+    </form>
+</div>

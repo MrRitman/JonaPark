@@ -1,0 +1,161 @@
+﻿@using System.Globalization
+@{
+    ViewData["Title"] = "Calendario";
+    var currentYear = DateTime.Now.Year;
+    var mesActual = DateTime.Now.Month;
+    var cultura = new CultureInfo("es-ES");
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger text-center">@TempData["Error"]</div>
+}
+
+<h2 class="text-center">Selecciona un mes</h2>
+
+<div class="d-flex justify-content-center mb-3">
+    <select id="mesSelector" class="form-select w-auto text-center">
+        @{
+            for (int mes = 1; mes <= 12; mes++)
+            {
+                var nombreMes = new DateTime(currentYear, mes, 1)
+                .ToString("MMMM", CultureInfo.CurrentCulture);
+                nombreMes = char.ToUpper(nombreMes[0]) + nombreMes.Substring(1);
+                var selected = mes == mesActual ? " selected" : "";
+                var option = $"<option value=\"{mes}\"{selected}>{nombreMes}</option>";
+                @Html.Raw(option)
+            }
+        }
+    </select>
+</div>
+
+<div id="calendarioContainer" class="table-responsive">
+    <table class="table table-bordered text-center align-middle" id="tablaCalendario">
+        <!-- Se genera dinámicamente por JS -->
+    </table>
+</div>
+
+<!-- Modal -->
+<div id="turnoModal" class="modal fade" tabindex="-1" role="dialog">
+    <div class="modal-dialog">
+        <form id="turnoForm" method="post" asp-controller="Reserva" asp-action="Formulario">
+            <input type="hidden" name="fecha" id="modalFecha" />
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Selecciona un turno</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="modalTurnos"></div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const mesSelector = document.getElementById("mesSelector");
+        const tabla = document.getElementById("tablaCalendario");
+        const modalFecha = document.getElementById("modalFecha");
+        const modalTurnos = document.getElementById("modalTurnos");
+
+        const diasSemana = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+        function generarCalendario(mes) {
+            tabla.innerHTML = "";
+
+            const year = new Date().getFullYear();
+            const primerDiaMes = new Date(year, mes - 1, 1);
+            const totalDias = new Date(year, mes, 0).getDate();
+            const diaInicio = (primerDiaMes.getDay() + 6) % 7; // lunes=0
+            const hoy = new Date();
+            hoy.setHours(0, 0, 0, 0);
+
+            // Cabecera de días
+            let thead = "<thead><tr>";
+            for (let dia of diasSemana) {
+                thead += `<th style="min-width: 100px;">${dia}</th>`;
+            }
+            thead += "</tr></thead>";
+            tabla.innerHTML += thead;
+
+            // Cuerpo
+            let tbody = "<tbody><tr>";
+            let diaActual = 1;
+
+            // Espacios vacíos antes del 1er día del mes
+            for (let i = 0; i < diaInicio; i++) {
+                tbody += "<td style='height: 100px;'></td>";
+            }
+
+                    for (let celda = diaInicio; diaActual <= totalDias; celda++) {
+            const fecha = new Date(year, mes - 1, diaActual);
+            const fechaISO = fecha.getFullYear() + '-' +
+                String(fecha.getMonth() + 1).padStart(2, '0') + '-' +
+                String(fecha.getDate()).padStart(2, '0');
+
+            const diaSemana = fecha.getDay(); // 0=domingo, 6=sábado
+            const esFinDeSemana = diaSemana === 0 || diaSemana === 6;
+            const esFuturo = fecha > hoy;
+
+            if (celda % 7 === 0 && celda !== 0) {
+                tbody += "</tr><tr>"; // nueva semana
+            }
+
+            if (esFinDeSemana && esFuturo) {
+                tbody += `<td>
+                    <button class="btn btn-primary w-100" onclick="abrirModal('${fechaISO}')">${diaActual}</button>
+                </td>`;
+            } else {
+                tbody += `<td class="text-muted">${diaActual}</td>`;
+            }
+
+            diaActual++;
+        }
+
+        // Rellenar la última fila si no está completa
+        const totalCeldas = diaInicio + totalDias;
+        const celdasFaltantes = (7 - (totalCeldas % 7)) % 7;
+
+        for (let i = 0; i < celdasFaltantes; i++) {
+            tbody += `<td class="bg-light text-muted" style="height: 100px;"></td>`;
+        }
+
+        tbody += "</tr></tbody>";
+        tabla.innerHTML += tbody;
+
+        }
+
+        function abrirModal(fechaISO) {
+            modalFecha.value = fechaISO;
+            modalTurnos.innerHTML = `
+                <button type="submit" name="turno" value="Mañana" class="btn btn-primary me-2">Mañana</button>
+                <button type="submit" name="turno" value="Tarde" class="btn btn-secondary">Tarde</button>
+            `;
+            new bootstrap.Modal(document.getElementById("turnoModal")).show();
+        }
+
+        mesSelector.addEventListener("change", e => {
+            generarCalendario(parseInt(e.target.value));
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            generarCalendario(new Date().getMonth() + 1);
+        });
+
+        // Validación antes de enviar
+        $("#turnoForm").on("submit", function (e) {
+            const fechaStr = $("#modalFecha").val();
+            const turno = $(document.activeElement).val();
+            const fecha = new Date(fechaStr);
+            const dia = fecha.getDay(); // 0 = dom, 6 = sáb
+
+            const esFinDeSemana = dia === 0 || dia === 6;
+            const esTurnoValido = turno === "Mañana" || turno === "Tarde";
+
+            if (!(esFinDeSemana && esTurnoValido)) {
+                e.preventDefault();
+                alert("Solo puedes reservar sábado o domingo.");
+            }
+        });
+    </script>
+}

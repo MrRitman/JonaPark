@@ -1,0 +1,96 @@
+﻿@model JonaPark.Models.Reserva
+
+@{
+    ViewData["Title"] = "Formulario de Reserva";
+}
+
+
+
+<h2 class="mb-4">@ViewData["Title"]</h2>
+
+<form asp-action="PreConfirmarReserva" asp-controller="Reserva" method="post" class="needs-validation" novalidate>
+    <input type="hidden" asp-for="Fecha" />
+    <input type="hidden" asp-for="Turno" />
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label asp-for="Cliente.Dni" class="form-label">DNI</label>
+            <input asp-for="Cliente.Dni" class="form-control" />
+            <span asp-validation-for="Cliente.Dni" class="text-danger small"></span>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="Cliente.Nombre" class="form-label">Nombre</label>
+            <input asp-for="Cliente.Nombre" class="form-control" />
+            <span asp-validation-for="Cliente.Nombre" class="text-danger small"></span>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="Cliente.Apellido" class="form-label">Apellido</label>
+            <input asp-for="Cliente.Apellido" class="form-control" />
+            <span asp-validation-for="Cliente.Apellido" class="text-danger small"></span>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="Cliente.Email" class="form-label">Email</label>
+            <input asp-for="Cliente.Email" class="form-control" />
+            <span asp-validation-for="Cliente.Email" class="text-danger small"></span>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="Cliente.Telefono" class="form-label">Teléfono</label>
+            <input asp-for="Cliente.Telefono" class="form-control" />
+            <span asp-validation-for="Cliente.Telefono" class="text-danger small"></span>
+        </div>
+
+        <div class="col-12">
+            <div class="alert alert-info mt-3">
+                <strong>Reserva:</strong> @Model.Fecha.ToString("dd/MM/yyyy") - @Model.Turno
+            </div>
+        </div>
+
+        <div class="col-12 form-check mt-3">
+            <input type="checkbox" class="form-check-input" id="aceptarTerminos" required />
+            <label class="form-check-label" for="aceptarTerminos">
+                Acepto los <a href="#">términos y condiciones</a>
+            </label>
+            <div class="invalid-feedback d-block text-danger small" id="terminosError" style="display: none;">
+                Debes aceptar los términos y condiciones.
+            </div>
+        </div>
+
+        <div class="col-12 form-check">
+            <input asp-for="Cliente.Info" class="form-check-input" type="checkbox" id="infoCheck" />
+            <label class="form-check-label" for="infoCheck">
+                Quiero recibir información y novedades
+            </label>
+        </div>
+
+        <div id="alertaTerminos" class="alert alert-danger d-none" role="alert">
+            Debes aceptar los términos y condiciones.
+        </div>
+
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary w-100 mt-3">Confirmar Reserva</button>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        document.querySelector("form").addEventListener("submit", function (e) {
+            const checkboxTerminos = document.getElementById("aceptarTerminos");
+            const alerta = document.getElementById("alertaTerminos");
+
+            if (!checkboxTerminos.checked) {
+                e.preventDefault();
+                alerta.classList.remove("d-none");
+                checkboxTerminos.focus();
+            } else {
+                alerta.classList.add("d-none");
+            }
+        });
+    </script>
+}
