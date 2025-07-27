@@ -1,26 +1,28 @@
-# Etapa 1: build
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+# Etapa de construcción
+FROM mcr.microsoft.com/dotnet/sdk:7.0 AS build
 WORKDIR /src
 
-# Copia el archivo de proyecto y restaura dependencias
+# Copiamos el proyecto y restauramos dependencias
 COPY ["JonaPark.csproj", "./"]
 RUN dotnet restore "JonaPark.csproj"
 
-# Copia el resto del código fuente
+# Copiamos el resto del código y compilamos
 COPY . .
+WORKDIR "/src"
+RUN dotnet publish -c Release -o /app/publish
 
-# Publica el proyecto en modo Release
-RUN dotnet publish "JonaPark.csproj" -c Release -o /app/publish
-
-# Etapa 2: runtime
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+# Etapa final
+FROM mcr.microsoft.com/dotnet/aspnet:7.0 AS runtime
 WORKDIR /app
 
-# Copia los archivos publicados desde la etapa de build
+# Instalar curl y wait-for-it
+RUN apt-get update && apt-get install -y curl && \
+    curl -o /wait-for-it.sh https://raw.githubusercontent.com/vishnubob/wait-for-it/master/wait-for-it.sh && \
+    chmod +x /wait-for-it.sh
+
 COPY --from=build /app/publish .
 
-# Expone el puerto (cámbialo si usas otro)
-EXPOSE 80
+# Esperar a que PostgreSQL esté disponible antes de arrancar
+ENTRYPOINT ["/wait-for-it.sh", "db:5432", "--", "dotnet", "JonaPark.dll"]
 
-# Comando para arrancar la app
-ENTRYPOINT ["dotnet", "JonaPark.dll"]
+EXPOSE 80

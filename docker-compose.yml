@@ -1,28 +1,38 @@
-version: '3.8'
+version: '3.9'
 
 services:
   db:
     image: postgres:15
     container_name: jonapark-db
-    restart: always
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: JonaParkDb
+      POSTGRES_DB: jonapark
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - jonapark-net
 
   web:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: jonapark-web
     ports:
       - "5000:80"
     depends_on:
-      - db
-    environment:
-      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=JonaParkDb;Username=postgres;Password=postgres"
+      db:
+        condition: service_healthy
+    networks:
+      - jonapark-net
 
 volumes:
   postgres_data:
+
+networks:
+  jonapark-net:
