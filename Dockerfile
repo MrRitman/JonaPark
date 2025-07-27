@@ -1,23 +1,26 @@
-# Etapa 1: Build
+# Etapa 1: build
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 WORKDIR /src
 
-# Copiar el archivo .csproj y restaurar dependencias
-COPY ["JonaPark.csproj", "."]
+# Copia el archivo de proyecto y restaura dependencias
+COPY ["JonaPark.csproj", "./"]
 RUN dotnet restore "JonaPark.csproj"
 
-# Copiar el resto de archivos y compilar
+# Copia el resto del código fuente
 COPY . .
-WORKDIR "/src/"
-RUN dotnet build "JonaPark.csproj" -c Release -o /app/build
 
-# Etapa 2: Runtime
+# Publica el proyecto en modo Release
+RUN dotnet publish "JonaPark.csproj" -c Release -o /app/publish
+
+# Etapa 2: runtime
 FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
 WORKDIR /app
+
+# Copia los archivos publicados desde la etapa de build
 COPY --from=build /app/publish .
 
-# Exponer puerto por defecto
+# Expone el puerto (cámbialo si usas otro)
 EXPOSE 80
 
-# Comando de inicio
+# Comando para arrancar la app
 ENTRYPOINT ["dotnet", "JonaPark.dll"]
