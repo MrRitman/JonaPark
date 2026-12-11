@@ -361,3 +361,13 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# ---- JonaPark: secretos y datos que NUNCA deben subirse a Git ----
+appsettings.Production.json
+appsettings.*.local.json
+secrets.json
+App_Data/
+*.db
+*.db-shm
+*.db-wal
+.env

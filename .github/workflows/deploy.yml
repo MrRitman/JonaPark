@@ -1,0 +1,76 @@
+name: Deploy a SmarterASP.NET
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Evita dos despliegues a la vez
+concurrency:
+  group: deploy-smarterasp
+  cancel-in-progress: false
+
+jobs:
+  build_and_deploy:
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Se indica el .csproj porque en la raíz hay también un .sln
+      - name: Restaurar
+        run: dotnet restore JonaPark.csproj
+
+      - name: Compilar
+        run: dotnet build JonaPark.csproj --configuration Release --no-restore
+
+      - name: Publicar
+        run: dotnet publish JonaPark.csproj --configuration Release --no-build --output ./release
+
+      # Los secretos NO están en el repositorio: se escriben aquí en el paquete publicado
+      - name: Generar appsettings.Production.json
+        shell: powershell
+        env:
+          DB_CONNECTION_STRING: ${{ secrets.DB_CONNECTION_STRING }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: |
+          if (-not $env:DB_CONNECTION_STRING -or -not $env:SMTP_PASSWORD) {
+            throw "Faltan los secretos DB_CONNECTION_STRING o SMTP_PASSWORD en GitHub."
+          }
+          $config = @{
+            ConnectionStrings = @{ DefaultConnection = $env:DB_CONNECTION_STRING }
+            EmailSettings     = @{ SenderPassword    = $env:SMTP_PASSWORD }
+          }
+          $config | ConvertTo-Json -Depth 5 | Set-Content -Path ./release/appsettings.Production.json -Encoding UTF8
+
+      - name: Desplegar con Web Deploy
+        shell: powershell
+        env:
+          WEBSITE_NAME: ${{ secrets.WEBSITE_NAME }}
+          SERVER_COMPUTER_NAME: ${{ secrets.SERVER_COMPUTER_NAME }}
+          SERVER_USERNAME: ${{ secrets.SERVER_USERNAME }}
+          SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          if (-not (Test-Path $msdeploy)) {
+            $msdeploy = "C:\Program Files (x86)\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          }
+
+          & $msdeploy `
+            -verb:sync `
+            -source:contentPath="$(Get-Location)\release" `
+            -dest:contentPath="$env:WEBSITE_NAME",ComputerName="$env:SERVER_COMPUTER_NAME",UserName="$env:SERVER_USERNAME",Password="$env:SERVER_PASSWORD",AuthType="Basic" `
+            -allowUntrusted `
+            -enableRule:AppOffline `
+            -enableRule:DoNotDeleteRule
+
+          if ($LASTEXITCODE -ne 0) { throw "Web Deploy terminó con error ($LASTEXITCODE)." }

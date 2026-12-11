@@ -2,8 +2,10 @@
 using JonaPark.Models;
 using JonaPark.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
+using System.Net;
 
 namespace JonaPark.Controllers
 {
@@ -93,6 +95,7 @@ namespace JonaPark.Controllers
         }
 
         [HttpPost]
+        [EnableRateLimiting("reservas")]
         public IActionResult PreConfirmarReserva(Reserva reserva)
         {
             if (reserva.Cliente != null)
@@ -109,6 +112,7 @@ namespace JonaPark.Controllers
         }
 
         [HttpPost]
+        [EnableRateLimiting("reservas")]
         public async Task<IActionResult> ConfirmarReserva(Reserva reserva)
         {
             // Normalizamos antes de buscar/guardar para que el índice único funcione
@@ -129,27 +133,21 @@ namespace JonaPark.Controllers
                 return RedirectToAction("Calendario");
             }
 
-            // Si no existe el cliente, lo añadimos
+            // Cliente: si ya existe (por DNI/NIE) se reutiliza; si no, se inserta junto con la reserva
             var clienteExistente = await _context.Clientes
                 .FirstOrDefaultAsync(c => c.Dni == reserva.Cliente.Dni);
 
-            if (clienteExistente == null)
+            if (clienteExistente != null)
             {
-                _context.Clientes.Add(reserva.Cliente);
-                await _context.SaveChangesAsync();
-                reserva.ClienteId = reserva.Cliente.Id;
-            }
-            else
-            {
-                reserva.ClienteId = clienteExistente.Id;
                 reserva.Cliente = clienteExistente;
+                reserva.ClienteId = clienteExistente.Id;
             }
 
             reserva.Estado = EstadoReserva.Pendiente;
             reserva.CreadaEn = DateTime.UtcNow;
 
-            // Añadimos la reserva. Si dos personas llegan a la vez, el índice único
-            // (Fecha, Turno) de la BBDD hace que solo una se guarde.
+            // Un único SaveChanges (una sola transacción): o se guardan cliente y reserva, o nada.
+            // Si dos personas llegan a la vez, el índice único (Fecha, Turno) de la BBDD hace que solo una se guarde.
             _context.Reservas.Add(reserva);
             try
             {
@@ -157,15 +155,15 @@ namespace JonaPark.Controllers
             }
             catch (DbUpdateException ex)
             {
-                _logger.LogWarning(ex, "Reserva duplicada {Fecha} {Turno}", reserva.Fecha, reserva.Turno);
-                TempData["Error"] = "Lo sentimos, ese día y turno acaban de ser reservados por otra persona.";
+                _logger.LogWarning(ex, "No se pudo guardar la reserva {Fecha} {Turno}", reserva.Fecha, reserva.Turno);
+                TempData["Error"] = "No se pudo completar la reserva. Es posible que ese día y turno acaben de ser reservados; inténtalo de nuevo.";
                 return RedirectToAction("Calendario");
             }
 
             // Enviar correo. Si falla, la reserva ya está guardada: no mostramos error al usuario.
             string asunto = "Confirmación de Reserva - JonaPark";
             string mensaje = $@"
-            <h3>¡Gracias por tu reserva, {reserva.Cliente.Nombre}!</h3>
+            <h3>¡Gracias por tu reserva, {WebUtility.HtmlEncode(reserva.Cliente.Nombre)}!</h3>
             <p>Has reservado el día <strong>{reserva.Fecha:dd/MM/yyyy}</strong> en el turno <strong>{reserva.Turno}</strong>.</p>
             <p>Para confirmar tu plaza, debes realizar una paga y señal. Nos pondremos en contacto contigo pronto.</p>
             <p>Si tienes cualquier duda, contáctanos respondiendo a este correo.</p>
