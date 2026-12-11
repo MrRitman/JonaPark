@@ -3,7 +3,7 @@ using JonaPark.Models;
 using JonaPark.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Text.RegularExpressions;
+using System.Globalization;
 
 namespace JonaPark.Controllers
 {
@@ -11,11 +11,13 @@ namespace JonaPark.Controllers
     {
         private readonly JonaParkContext _context;
         private readonly EmailService _emailService;
+        private readonly ILogger<ReservaController> _logger;
 
-        public ReservaController(JonaParkContext context, EmailService emailService)
+        public ReservaController(JonaParkContext context, EmailService emailService, ILogger<ReservaController> logger)
         {
             _context = context;
             _emailService = emailService;
+            _logger = logger;
         }
 
         public IActionResult Calendario()
@@ -24,16 +26,17 @@ namespace JonaPark.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> ComprobarDisponibilidad(DateTime fecha, string turno)
+        public async Task<IActionResult> ComprobarDisponibilidad(DateOnly fecha, string turno)
         {
-            var existe = await _context.Reservas.AnyAsync(r => r.Fecha == fecha && r.Turno == turno);
+            var existe = await _context.Reservas
+                .AnyAsync(r => r.Fecha == fecha && r.Turno == turno && r.Estado != EstadoReserva.Cancelada);
             return Json(!existe); // true = disponible
         }
 
         [HttpPost]
-        public IActionResult Formulario(DateTime fecha, string turno)
+        public async Task<IActionResult> Formulario(DateOnly fecha, string turno)
         {
-            var hoy = DateTime.Today;
+            var hoy = DateOnly.FromDateTime(DateTime.Today);
             if (fecha < hoy)
             {
                 TempData["Error"] = "No puedes seleccionar una fecha pasada.";
@@ -58,15 +61,30 @@ namespace JonaPark.Controllers
                 return RedirectToAction("Calendario");
             }
 
+            // Comprobamos disponibilidad antes de dejar rellenar el formulario
+            var ocupado = await _context.Reservas
+                .AnyAsync(r => r.Fecha == fecha && r.Turno == turno && r.Estado != EstadoReserva.Cancelada);
+            if (ocupado)
+            {
+                TempData["Error"] = "Ese día y turno ya están reservados.";
+                return RedirectToAction("Calendario");
+            }
+
             return RedirectToAction("FormularioReserva", new { fecha = fecha.ToString("yyyy-MM-dd"), turno });
         }
 
         [HttpGet]
         public IActionResult FormularioReserva(string fecha, string turno)
         {
+            if (!DateOnly.TryParseExact(fecha, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fechaReserva))
+            {
+                TempData["Error"] = "Fecha no válida.";
+                return RedirectToAction("Calendario");
+            }
+
             var reserva = new Reserva
             {
-                Fecha = DateTime.Parse(fecha),
+                Fecha = fechaReserva,
                 Turno = turno,
                 Cliente = new Cliente() // importante para evitar null reference
             };
@@ -77,13 +95,12 @@ namespace JonaPark.Controllers
         [HttpPost]
         public IActionResult PreConfirmarReserva(Reserva reserva)
         {
-            if (!ModelState.IsValid || reserva.Cliente == null || !DniValido(reserva.Cliente.Dni))
-            {
-                if (reserva.Cliente == null || !DniValido(reserva.Cliente.Dni))
-                {
-                    ModelState.AddModelError("Cliente.Dni", "El DNI no es válido.");
-                }
+            if (reserva.Cliente != null)
+                reserva.Cliente.Dni = DocumentoIdentidad.Normalizar(reserva.Cliente.Dni);
 
+            // La validación del DNI/NIE ya la hace el atributo [DniValido] en ModelState
+            if (!ModelState.IsValid || reserva.Cliente == null)
+            {
                 return View("Formulario", reserva);
             }
 
@@ -91,14 +108,26 @@ namespace JonaPark.Controllers
             return View("Confirmacion", reserva);
         }
 
-
         [HttpPost]
         public async Task<IActionResult> ConfirmarReserva(Reserva reserva)
         {
-            if (!ModelState.IsValid)
+            // Normalizamos antes de buscar/guardar para que el índice único funcione
+            if (reserva.Cliente != null)
+            {
+                reserva.Cliente.Dni = DocumentoIdentidad.Normalizar(reserva.Cliente.Dni);
+            }
+
+            if (!ModelState.IsValid || reserva.Cliente == null)
                 return View("Formulario", reserva);
 
-            // Validación personalizada ya está en IValidatableObject
+            // Disponibilidad: se vuelve a comprobar justo antes de guardar
+            var ocupado = await _context.Reservas
+                .AnyAsync(r => r.Fecha == reserva.Fecha && r.Turno == reserva.Turno && r.Estado != EstadoReserva.Cancelada);
+            if (ocupado)
+            {
+                TempData["Error"] = "Lo sentimos, ese día y turno ya han sido reservados.";
+                return RedirectToAction("Calendario");
+            }
 
             // Si no existe el cliente, lo añadimos
             var clienteExistente = await _context.Clientes
@@ -116,11 +145,24 @@ namespace JonaPark.Controllers
                 reserva.Cliente = clienteExistente;
             }
 
-            // Añadimos la reserva
-            _context.Reservas.Add(reserva);
-            await _context.SaveChangesAsync();
+            reserva.Estado = EstadoReserva.Pendiente;
+            reserva.CreadaEn = DateTime.UtcNow;
 
-            // Enviar correo
+            // Añadimos la reserva. Si dos personas llegan a la vez, el índice único
+            // (Fecha, Turno) de la BBDD hace que solo una se guarde.
+            _context.Reservas.Add(reserva);
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogWarning(ex, "Reserva duplicada {Fecha} {Turno}", reserva.Fecha, reserva.Turno);
+                TempData["Error"] = "Lo sentimos, ese día y turno acaban de ser reservados por otra persona.";
+                return RedirectToAction("Calendario");
+            }
+
+            // Enviar correo. Si falla, la reserva ya está guardada: no mostramos error al usuario.
             string asunto = "Confirmación de Reserva - JonaPark";
             string mensaje = $@"
             <h3>¡Gracias por tu reserva, {reserva.Cliente.Nombre}!</h3>
@@ -130,28 +172,21 @@ namespace JonaPark.Controllers
             <br />
             <p>— El equipo de JonaPark</p>";
 
-            await _emailService.EnviarCorreoReservaAsync(reserva.Cliente.Email, asunto, mensaje);
+            try
+            {
+                await _emailService.EnviarCorreoReservaAsync(reserva.Cliente.Email, asunto, mensaje);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "No se pudo enviar el correo de la reserva {Id}", reserva.Id);
+            }
 
             return RedirectToAction("Gracias");
         }
-
 
         public IActionResult Gracias()
         {
             return View();
         }
-
-        private bool DniValido(string dni)
-        {
-            dni = dni?.ToUpper();
-            if (string.IsNullOrWhiteSpace(dni) || !Regex.IsMatch(dni, @"^\d{8}[A-HJ-NP-TV-Z]$")) return false;
-
-            string letras = "TRWAGMYFPDXBNJZSQVHLCKE";
-            int numero = int.Parse(dni.Substring(0, 8));
-            char letraEsperada = letras[numero % 23];
-            return dni[8] == letraEsperada;
-        }
     }
-
-
 }

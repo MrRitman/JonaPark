@@ -4,12 +4,12 @@ using System.ComponentModel.DataAnnotations;
 
 public class FechaFinDeSemanaValidaAttribute : ValidationAttribute
 {
-    protected override ValidationResult IsValid(object value, ValidationContext validationContext)
+    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
-        if (value is not DateTime fecha)
+        if (value is not DateOnly fecha)
             return new ValidationResult("Fecha inválida.");
 
-        var hoy = DateTime.Today;
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
 
         if (fecha <= hoy)
             return new ValidationResult("La fecha debe ser posterior al día de hoy.");
@@ -20,4 +20,3 @@ public class FechaFinDeSemanaValidaAttribute : ValidationAttribute
         return ValidationResult.Success;
     }
 }
-

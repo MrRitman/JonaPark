@@ -2,27 +2,37 @@
 
 namespace JonaPark.Models
 {
+    public enum EstadoReserva
+    {
+        Pendiente,   // creada, pendiente de pago de la señal
+        Confirmada,
+        Cancelada
+    }
+
     public class Reserva : IValidatableObject
     {
         public int Id { get; set; }
         public Cliente Cliente { get; set; }
         public int ClienteId { get; set; }
 
-
         [Required]
         [FechaFinDeSemanaValida]
-        public DateTime Fecha { get; set; }
+        public DateOnly Fecha { get; set; }
 
         [Required]
         [TurnoValido]
         public string Turno { get; set; } // "Mañana" o "Tarde"
+
+        public EstadoReserva Estado { get; set; } = EstadoReserva.Pendiente;
+
+        public DateTime CreadaEn { get; set; } = DateTime.UtcNow;
 
         //Constructores
         public Reserva()
         {
         }
 
-        public Reserva(int id, Cliente cliente, int clienteId, DateTime fecha, string turno)
+        public Reserva(int id, Cliente cliente, int clienteId, DateOnly fecha, string turno)
         {
             Id = id;
             Cliente = cliente;
@@ -31,7 +41,7 @@ namespace JonaPark.Models
             Turno = turno;
         }
 
-        public Reserva(Cliente cliente, DateTime fecha, string turno)
+        public Reserva(Cliente cliente, DateOnly fecha, string turno)
         {
             Cliente = cliente;
             Fecha = fecha;
@@ -55,7 +65,7 @@ namespace JonaPark.Models
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
-            var hoy = DateTime.Today;
+            var hoy = DateOnly.FromDateTime(DateTime.Today);
 
             if (Fecha <= hoy)
             {
@@ -75,4 +85,3 @@ namespace JonaPark.Models
         }
     }
 }
-

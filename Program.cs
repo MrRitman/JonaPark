@@ -5,11 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.WebHost.UseUrls("http://*:80");
-
-// Configurar EF con PostgreSQL
+// Configurar EF con SQL Server
 builder.Services.AddDbContext<JonaParkContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddControllersWithViews();
 
@@ -21,12 +19,19 @@ builder.Services.AddTransient<EmailService>();
 
 var app = builder.Build();
 
-// Crear la base de datos si no existe
-using (var scope = app.Services.CreateScope())
-{
-    var ctx = scope.ServiceProvider.GetRequiredService<JonaParkContext>();
-    ctx.Database.EnsureCreated();
+// Aplicar migraciones pendientes (crea/actualiza las tablas)
+
+try {
+    using (var scope = app.Services.CreateScope())
+    {
+        var ctx = scope.ServiceProvider.GetRequiredService<JonaParkContext>();
+        ctx.Database.Migrate();
+    }
 }
+catch (Exception e){ 
+    Console.WriteLine(e.ToString());
+}
+
 
 // Middleware
 if (!app.Environment.IsDevelopment())

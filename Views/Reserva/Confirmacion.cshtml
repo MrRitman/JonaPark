@@ -8,7 +8,7 @@
 
 <div class="card p-4 shadow-sm">
     <h4 class="mb-3">Datos del Cliente</h4>
-    <p><strong>DNI:</strong> @Model.Cliente.Dni</p>
+    <p><strong>DNI / NIE:</strong> @Model.Cliente.Dni</p>
     <p><strong>Nombre:</strong> @Model.Cliente.Nombre @Model.Cliente.Apellido</p>
     <p><strong>Email:</strong> @Model.Cliente.Email</p>
     <p><strong>Teléfono:</strong> @Model.Cliente.Telefono</p>
@@ -18,13 +18,14 @@
     <p><strong>Turno:</strong> @Model.Turno</p>
 
     <form asp-action="ConfirmarReserva" asp-controller="Reserva" method="post">
-        <input type="hidden" asp-for="Fecha" />
+        <input type="hidden" name="Fecha" value="@Model.Fecha.ToString("yyyy-MM-dd")" />
         <input type="hidden" asp-for="Turno" />
         <input type="hidden" asp-for="Cliente.Dni" />
         <input type="hidden" asp-for="Cliente.Nombre" />
         <input type="hidden" asp-for="Cliente.Apellido" />
         <input type="hidden" asp-for="Cliente.Email" />
         <input type="hidden" asp-for="Cliente.Telefono" />
+        <input type="hidden" asp-for="Cliente.Info" />
 
         <button type="submit" class="btn btn-success mt-3">Confirmar Reserva</button>
         <a asp-action="Calendario" class="btn btn-secondary mt-3 ms-2">Cancelar</a>
