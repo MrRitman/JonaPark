@@ -1,4 +1,4 @@
-using JonaPark.Data;
+ï»¿using JonaPark.Data;
 using JonaPark.Models;
 using JonaPark.Services;
 using Microsoft.AspNetCore.DataProtection;
@@ -16,14 +16,14 @@ builder.Services.AddDbContext<JonaParkContext>(options =>
         builder.Configuration.GetConnectionString("DefaultConnection"),
         sql => sql.EnableRetryOnFailure(maxRetryCount: 3)));
 
-// --- MVC con protección anti-CSRF en TODOS los POST (los formularios con asp-action ya incluyen el token)
+// --- MVC con protecciï¿½n anti-CSRF en TODOS los POST (los formularios con asp-action ya incluyen el token)
 builder.Services.AddControllersWithViews(options =>
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 
 builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = esDesarrollo ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
 
-// --- Claves de protección de datos persistentes (evita tokens inválidos tras reiniciar la app en el hosting)
+// --- Claves de protecciï¿½n de datos persistentes (evita tokens invï¿½lidos tras reiniciar la app en el hosting)
 if (!esDesarrollo)
 {
     builder.Services.AddDataProtection()
@@ -31,11 +31,11 @@ if (!esDesarrollo)
         .PersistKeysToFileSystem(new DirectoryInfo(
             Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys")));
 
-    // Detrás de IIS el puerto HTTPS no se detecta solo
+    // Detrï¿½s de IIS el puerto HTTPS no se detecta solo
     builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 }
 
-// --- Límite de peticiones por IP en el formulario de reserva (evita spam de correos y bots)
+// --- Lï¿½mite de peticiones por IP en el formulario de reserva (evita spam de correos y bots)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -50,7 +50,7 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
-// --- Servicio SMTP para el correo de confirmación
+// --- Servicio SMTP para el correo de confirmaciï¿½n
 builder.Services.Configure<EmailSettings>(
     builder.Configuration.GetSection("EmailSettings"));
 builder.Services.AddTransient<EmailService>();
@@ -79,7 +79,7 @@ if (!esDesarrollo)
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 
-    // Cabeceras de seguridad. La CSP permite solo recursos propios y Google Fonts (lo único externo del proyecto).
+    // Cabeceras de seguridad. La CSP permite solo recursos propios y Google Fonts (lo ï¿½nico externo del proyecto).
     app.Use(async (context, next) =>
     {
         var h = context.Response.Headers;
@@ -89,7 +89,7 @@ if (!esDesarrollo)
         h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
         h["Content-Security-Policy"] =
             "default-src 'self'; " +
-            "img-src 'self' data:; " +
+            "img-src 'self' data: https://i.ibb.co; " +
             "script-src 'self' 'unsafe-inline'; " +
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
             "font-src 'self' https://fonts.gstatic.com; " +
